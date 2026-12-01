@@ -1,9 +1,21 @@
-# TODO: a dynamic inventory. No IP addresses in this file.
-#   plugin: amazon.aws.aws_ec2
-#   - region us-east-1
-#   - filters: only running instances tagged lab=terraform-ansible-handoff AND student=<your handle>
-#     (your class shares one AWS account: run .lab/handle.sh to print your handle and write it here)
-#   - hostnames: use the Name tag, so the hosts are called pollie-web and pollie-app
-#   - keyed_groups: build groups from the Role tag with the prefix "role"  -> role_web, role_app
-#   - compose: ansible_host must be the public IP address
+# A dynamic inventory: Ansible asks AWS which servers exist, every time it runs. No IP address in this file.
 # Test it:  ansible-inventory --graph    and    ansible-inventory --host pollie-web
+
+# ---------- Done for you ----------
+plugin: amazon.aws.aws_ec2
+regions:
+  - us-east-1
+hostnames:
+  - tag:Name                       # hosts are called by their Name tag: pollie-web, pollie-app
+compose:
+  ansible_host: public_ip_address  # Ansible connects to the public IP
+
+# ---------- TODO 1: only YOUR running servers ----------
+# Add a "filters:" section with three entries (AWS filter names, written like  tag:lab: value ):
+#   tag:lab       terraform-ansible-handoff
+#   tag:student   your handle (run .lab/handle.sh to print it)
+#   instance-state-name   running
+
+# ---------- TODO 2: groups from the Role tag ----------
+# Add a "keyed_groups:" section with one entry:  key: tags.Role  and  prefix: role
+# so that the groups are called role_web and role_app.

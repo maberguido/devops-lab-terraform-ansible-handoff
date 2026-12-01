@@ -1,23 +1,64 @@
 ---
-# TODO: three plays, modules only (no shell, command, raw or script). Running it twice must change nothing.
-#
-# Play 1, hosts: all   (become: true)
-#   - packages curl and jq installed (apt, update_cache with cache_valid_time)
-#   - system group and user "pollie", no login shell, no home
-#   - /opt/pollie exists, owned by pollie
-#   - /etc/motd says "Managed by Ansible" and the server's inventory name
-#
-# Play 2, hosts: role_app   (become: true)
-#   - files/pollie_status.py copied to /opt/pollie/pollie_status.py (mode 0755)
-#   - templates/status.json.j2 rendered to /opt/pollie/status.json
-#   - files/pollie-status.service copied to /etc/systemd/system/, then systemd daemon_reload
-#     (as a handler that also restarts the service)
-#   - the service pollie-status enabled and started
-#
-# Play 3, hosts: role_web   (become: true)
-#   - nginx installed, Ubuntu's default site removed
-#   - Pollie's web files (pollie/web/) copied to /var/www/pollie
-#   - templates/pollie.conf.j2 rendered to /etc/nginx/conf.d/pollie.conf, nginx reloaded by a handler
-#   - nginx enabled and running
-#
-# The web play needs facts about a DIFFERENT group's host. Look at hostvars and groups in the Ansible docs.
+# One playbook, three plays. Rules: modules only (no shell, command, raw or script), and running it twice
+# must change nothing. Run it with:   ansible-playbook site.yml
+
+# ---------- Play 1 (example, done): the baseline for every server ----------
+- name: Baseline for every server
+  hosts: all
+  become: true # run the tasks as root (sudo)
+  tasks:
+    - name: Base packages
+      ansible.builtin.apt:
+        name: [curl, jq]
+        state: present
+        update_cache: true
+        cache_valid_time: 3600 # refresh the package list at most once an hour: keeps the second run at changed=0
+
+    - name: Group pollie
+      ansible.builtin.group:
+        name: pollie
+        system: true
+
+    - name: User pollie
+      ansible.builtin.user:
+        name: pollie
+        group: pollie
+        system: true
+        shell: /usr/sbin/nologin # a service user: nobody logs in as pollie
+        create_home: false
+
+    - name: Application directory
+      ansible.builtin.file:
+        path: /opt/pollie
+        state: directory
+        owner: pollie
+        group: pollie
+        mode: "0755"
+
+    - name: Message of the day
+      ansible.builtin.copy:
+        dest: /etc/motd
+        content: "{{ inventory_hostname }}: Managed by Ansible. Do not edit by hand.\n"
+        mode: "0644"
+
+# ---------- TODO Play 2: the app server (hosts: role_app, become: true) ----------
+# Tasks, in this order (each one is a module from Play 1, or close to it):
+#   - copy files/pollie_status.py to /opt/pollie/pollie_status.py, mode "0755"
+#   - template templates/status.json.j2 to /opt/pollie/status.json, mode "0644"
+#   - copy files/pollie-status.service to /etc/systemd/system/pollie-status.service, mode "0644",
+#     with  notify: Reload systemd and restart status
+#   - ansible.builtin.meta: flush_handlers   (runs the handler NOW, so systemd knows the new unit)
+#   - ansible.builtin.systemd: name pollie-status, enabled: true, state: started
+# handlers: (at the same level as tasks:)
+#   - name: Reload systemd and restart status
+#     ansible.builtin.systemd: name pollie-status, daemon_reload: true, state: restarted
+
+# ---------- TODO Play 3: the web server (hosts: role_web, become: true) ----------
+#   - apt: nginx present (like the base packages above)
+#   - file: /etc/nginx/sites-enabled/default absent (Ubuntu's default site), notify: Reload nginx
+#   - copy: src pollie/web/ to dest /var/www/pollie/ (keep the trailing slashes), mode: preserve
+#   - template: templates/pollie.conf.j2 to /etc/nginx/conf.d/pollie.conf, mode "0644", notify: Reload nginx
+#   - service: nginx started and enabled
+# handlers:
+#   - name: Reload nginx
+#     ansible.builtin.service: name nginx, state: reloaded

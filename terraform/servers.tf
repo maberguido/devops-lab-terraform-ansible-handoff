@@ -1,17 +1,64 @@
-# TODO 1: an aws_key_pair "lab" from the public key file (file(var.public_key_path)).
-#         Key pair names are unique in the whole AWS account and your class shares it: name it "handoff-${local.student}".
-#
-# TODO 2: two security groups in the VPC from main.tf
-#   "web": port 80 from anywhere, port 22 from var.my_ip_cidr only, all traffic out
-#   "app": port 8000 ONLY from the web security group (security_groups = [...], not a CIDR),
-#          port 22 from var.my_ip_cidr only, all traffic out
-#   Use the newer rule style or inline blocks, as you prefer.
-#
-# TODO 3: ONE aws_instance resource with for_each over a local map that has two entries:
-#   web and app. Both: Ubuntu AMI from data.aws_ssm_parameter.ubuntu.value, t3.micro,
-#   the public subnet, the key pair, the right security group for the role,
-#   IMDSv2 required (metadata_options { http_tokens = "required" }).
-#   Tags: Name = "pollie-<role>"  and  Role = "<role>"   (the lab tag comes for free from the provider)
-#   The inventory in part 2 will build its groups from those two tags.
-#
-# TODO 4: outputs: "web_url" (http://<public ip of web>) and "ssh_hint" (a ready ssh command for the web server).
+# The key pair, the two firewalls, the two servers and the outputs. The network is in main.tf (provided).
+
+# ---------- Example (done): the key pair ----------
+# Key pair names are unique in the whole AWS account, which your class shares: the name carries your handle.
+resource "aws_key_pair" "lab" {
+  key_name   = "handoff-${local.student}"
+  public_key = file(var.public_key_path)
+}
+
+# ---------- Example (done): the web server's security group ----------
+resource "aws_security_group" "web" {
+  name        = "handoff-web"
+  description = "Pollie web server"
+  vpc_id      = aws_vpc.main.id
+  tags        = { Name = "handoff-web" }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "web_http" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "0.0.0.0/0" # the web site, for everyone
+  ip_protocol       = "tcp"
+  from_port         = 80
+  to_port           = 80
+}
+
+resource "aws_vpc_security_group_ingress_rule" "web_ssh" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = var.my_ip_cidr # SSH from your address only
+  ip_protocol       = "tcp"
+  from_port         = 22
+  to_port           = 22
+}
+
+resource "aws_vpc_security_group_egress_rule" "web_out" {
+  security_group_id = aws_security_group.web.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1" # all traffic out
+}
+
+# ---------- TODO 1: the app server's security group ----------
+# Like the web group above, named "handoff-app", with three rules:
+#   - port 8000 ONLY from the web server's group: instead of cidr_ipv4, use
+#       referenced_security_group_id = aws_security_group.web.id
+#   - port 22 from var.my_ip_cidr
+#   - all traffic out
+
+# ---------- TODO 2: BOTH servers from ONE resource ----------
+# A local map with two entries, role => the security group id of that role:
+#   locals {
+#     servers = {
+#       web = aws_security_group.web.id
+#       app = aws_security_group.app.id
+#     }
+#   }
+# Then ONE aws_instance resource, named server, with  for_each = local.servers  and:
+#   ami = data.aws_ssm_parameter.ubuntu.value, instance_type = "t3.micro", subnet_id = aws_subnet.public.id,
+#   key_name = aws_key_pair.lab.key_name, vpc_security_group_ids = [each.value],
+#   a metadata_options block with http_tokens set to "required"   (IMDSv2)
+#   tags: Name = "pollie-${each.key}"  and  Role = each.key
+# (each.key is "web" or "app", each.value is the group id)
+
+# ---------- TODO 3: the outputs ----------
+#   web_url  = "http://${aws_instance.server["web"].public_ip}"
+#   ssh_hint = a ready ssh command:  ssh -i keys/id_ed25519 -o IdentitiesOnly=yes ubuntu@<that same IP>

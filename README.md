@@ -10,7 +10,7 @@
 
 1. **Fork** this repository to your own GitHub account (button at the top right).
 2. Clone **your fork** in your Ubuntu environment (WSL on Windows, your OrbStack machine on Mac).
-3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission.
+3. Read the lab below (the same text is in [`LAB.md`](LAB.md)) and follow the mission. A word in angle brackets in a command, like `<handle>` or `<id>`, is a placeholder: replace it, brackets included, with your own value.
 4. Answer the questions in [`SUBMISSION.md`](SUBMISSION.md). Where a question asks for output, paste it in a code block. No screenshots needed.
 5. Commit and push. Open the **Actions** tab of your fork (click *I understand my workflows, go ahead and enable them* the first time). The **Lab check** shows what is still missing.
 6. When the check is green, **submit the URL of your fork** in the course platform.
@@ -20,25 +20,23 @@
 
 <p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
 
+**In short:** Terraform builds two servers; Ansible configures them. You connect the two so that no human ever copies an IP address between them: Terraform tags the servers, Ansible finds them by tag. Then you destroy one server and get everything back with two commands.
+
+| You start with | You finish with |
+|----------------|-----------------|
+| the network (provided), and starters with one worked example each: the key pair and the web firewall in Terraform, the inventory's basics, the baseline play, one template | two servers built by one Terraform resource, a dynamic inventory with no IP in it, a playbook that configures both, Nginx that finds the app server by itself, and a green `verify.sh` |
+
 ## 🎬 The situation
 
 <p align="center"><img src="assets/gifs/situation.gif?v=3c626cca" width="300" alt="A server replaced and found again by tag instead of by address"></p>
 
-**Terraform:** *"I make things exist. I created your two servers. I know their addresses."*
-
-**Ansible:** *"I make things correct. I configure whatever is in my inventory. I have no idea how servers get born."*
-
-**Terraform:** *"Then how do you know where they are?"*
-
-**Ansible:** *"A text file with two IP addresses that somebody pasted by hand."*
-
-That is how it worked last time. Then a server was replaced, the IP changed, nobody updated the file, and Nginx spent a day proxying to a machine that no longer existed. Pollie's web site needs two servers: a web server for the public and a small app server that only the web server may talk to. You will build the handoff so that no human carries an address from one tool to the other: **Terraform tags the servers, Ansible finds them by tag.** Then you will destroy a server and heal the whole thing with two commands.
+Last time, Ansible's list of servers was a text file with two IP addresses pasted by hand. A server was replaced, its IP changed, nobody updated the file, and Nginx spent a day sending traffic to a machine that no longer existed. Pollie's site needs two servers: a **web** server for the public and an **app** server that only the web server may talk to.
 
 > [!IMPORTANT]
 > **Your mission**
-> - Write the Terraform for the key pair, the two firewalls and **both servers from one resource** (the network is provided)
-> - Write a **dynamic inventory** that finds the servers in AWS by tag, with no IP address in any file
-> - Write one playbook that configures both: a baseline, a tiny status service on the app server, Nginx on the web server
+> - Complete the Terraform: the app firewall and **both servers from one resource** (the network, the key pair and the web firewall are provided)
+> - Complete a **dynamic inventory** that finds the servers in AWS by tag, with no IP address in any file
+> - Complete one playbook that configures both: a baseline (done), a tiny status service on the app server, Nginx on the web server
 > - Make Nginx learn the app server's private IP **from the inventory**, not from you
 > - Replace the app server and see everything heal without editing a file
 
@@ -76,12 +74,11 @@ Now read what is provided:
 
 <p align="center"><img src="assets/gifs/recon.gif?v=cd5178a6" width="640" alt="Terminal recording: the generated SSH key and Terraform files, and verify.sh failing because the two servers do not exist yet"></p>
 
-Open `terraform/servers.tf`. It is a list of TODOs. Write:
+Open `terraform/servers.tf` with `nano terraform/servers.tf` (`Ctrl+O`, `Enter` saves, `Ctrl+X` closes). The key pair and the web server's security group are **written for you as an example**. Read them, then do the three `TODO`s:
 
-1. The **key pair**, from the public key `setup.sh` created.
-2. **Two security groups**. SSH from your address only (`var.my_ip_cidr`), port 80 from everywhere on the web server, and port 8000 on the app server **only from the web server's security group**: a rule that points at a group, not at an address.
-3. **One** `aws_instance` resource that builds *both* servers (`for_each` over a small map). Ubuntu from the provided image parameter, `t3.micro`, IMDSv2 required, tags `Name = pollie-<role>` and `Role = <role>`.
-4. Two outputs: `web_url` and `ssh_hint`.
+1. The **app server's security group**: SSH from your address only (`var.my_ip_cidr`), and port 8000 **only from the web server's security group**: a rule that points at a group, not at an address.
+2. **One** `aws_instance` resource that builds *both* servers (`for_each` over a small map). The comment gives you the map; the settings are Ubuntu from the provided image parameter, `t3.micro`, IMDSv2 required, tags `Name = pollie-<role>` and `Role = <role>`.
+3. Two outputs: `web_url` and `ssh_hint`.
 
 Run it:
 
@@ -92,7 +89,7 @@ terraform apply
 ```
 
 > [!NOTE]
-> **Think** You tagged the servers `Role`. Terraform will never read that tag again. Who will? Write your guess for question 1.
+> **Think** You tagged the servers `Role`. Terraform will never read that tag again. Who will? Write your guess down; Part 2 shows the answer.
 
 > [!NOTE]
 > **Predict** In ten minutes you will replace the app server. It will get a new instance ID, a new public IP and a new private IP. Which of those will still be right in the security group rule? Answer before you check.
@@ -103,7 +100,7 @@ terraform apply
 
 Ansible needs a list of machines. A static `inventory.ini` would hold two IPs that go stale. Instead use the **`amazon.aws.aws_ec2` inventory plugin**: it asks AWS "which instances exist?" every time you run Ansible.
 
-Fill in `inventory.aws_ec2.yml` and `ansible.cfg` following the comments. The inventory must only find **your** servers: filter on your handle as well as on the lab tag (`.lab/handle.sh` prints it). Then look at what Ansible sees:
+`ansible.cfg` is **done for you**: read its comments, nothing to change. In `inventory.aws_ec2.yml` the plugin, the region, the host names and the address to connect to are done; open it with `nano inventory.aws_ec2.yml` and add the two `TODO` sections (the filters and the groups). The inventory must only find **your** servers: filter on your handle as well as on the lab tag (`.lab/handle.sh` prints it). Then look at what Ansible sees:
 
 ```bash
 ansible-inventory --graph
@@ -125,7 +122,7 @@ Servers take about a minute to accept SSH after they start. If `ping` says `UNRE
 
 ## Part 3 - The playbook
 
-Write `site.yml` as described in its comments: one play for every server (the baseline), one for `role_app`, one for `role_web`. Rules: **modules only** (no `shell`, `command`, `raw`, `script`) and **running it twice must change nothing**.
+Open `site.yml` with `nano site.yml`. **Play 1** (the baseline for every server) is written for you as an example: read how each task uses one module. Write **play 2** (`role_app`) and **play 3** (`role_web`) as described in the comments below it; most tasks use the same modules as play 1. Rules: **modules only** (no `shell`, `command`, `raw`, `script`) and **running it twice must change nothing**.
 
 ```bash
 ansible-playbook site.yml
@@ -141,12 +138,12 @@ Read both recaps. The second one must say `changed=0` for both servers.
 
 ## Part 4 - The value that crosses the boundary
 
-Two templates are still empty:
+Two templates:
 
-- `templates/status.json.j2` writes the app server's **own name and private IP** into a small JSON document that the status service serves.
-- `templates/pollie.conf.j2` is Nginx's site: it serves Pollie's files and sends `/api/` to the app server's port 8000.
+- `templates/status.json.j2` is **done**, as the example of a template: it writes the app server's **own name and private IP** into a small JSON document that the status service serves.
+- `templates/pollie.conf.j2` is Nginx's site, also written, except for one word: `APP_PRIVATE_IP` in the `proxy_pass` line. That is your job.
 
-The second one needs the private IP of a **different** host from the one it is being rendered for. In Ansible, every host's variables are reachable through `hostvars`, and `groups` lists which hosts are in which group. Build the `proxy_pass` line from those. No IP address may be typed anywhere.
+The second one needs the private IP of a **different** host from the one it is being rendered for. In Ansible, every host's variables are reachable through `hostvars`, and `groups` lists which hosts are in which group. Replace `APP_PRIVATE_IP` with an expression built from those (the comment in the file shows the three pieces). No IP address may be typed anywhere.
 
 ```bash
 ansible-playbook site.yml
@@ -179,7 +176,7 @@ ansible-playbook site.yml
 curl http://<web ip>/api/status
 ```
 
-Look at the recap: which server had `changed=10` and which only `changed=2`? Why did the web server change at all, if you did not touch it?
+Look at the recap: which server had many changes (about 9 or 10, depending on your handlers) and which only `changed=2`? Why did the web server change at all, if you did not touch it?
 
 Did you edit a single file between the replacement and the working site? If the answer is no, you have built what this lab is about.
 
@@ -200,15 +197,6 @@ It checks your code, reads the **real servers and firewalls** in AWS, runs `terr
 
 > [!TIP]
 > **Stuck?** `The amazon.aws.aws_ec2 plugin ... boto3`: install it in Ansible's Python (see Part 0). Inventory is empty: the filter has the wrong tag, or the servers are not `running` yet. `Permission denied (publickey)`: `ansible.cfg` has the wrong key path or user (`ubuntu` on this image). `UNREACHABLE` after your IP changed: update `terraform/terraform.tfvars` and run `terraform apply`; the SSH rule is a /32 on purpose.
-
-<p align="center"><img src="assets/divider.svg" alt="" width="100%"></p>
-
-## Level up (optional)
-
-- Add `tags.Role` to the group names in a second `keyed_groups` entry for the instance type, then run the baseline only on `t3_micro` hosts.
-- Write the inventory so that it uses `private_ip_address` for hosts that have no public IP, then add a bastion in your head: what would change in Terraform and in `ansible.cfg`?
-- Run `ansible-playbook site.yml --check --diff` after editing `/etc/nginx/conf.d/pollie.conf` by hand on the web server. Read what Ansible would put back.
-- Put `terraform apply && ansible-playbook site.yml` in a `Makefile` target. What is missing between those two commands for a real pipeline? (Hint: the first minute of a new server.)
 
 <!-- teardown:start (generated by labs.py, do not edit) -->
 ## Tear down (mandatory)
@@ -239,16 +227,12 @@ Answer the questions in `SUBMISSION.md` in **your fork** (paste output in code b
 
 - `terraform/servers.tf`: key pair, security groups, the two servers and the outputs (the network in `main.tf` is provided)
 - `inventory.aws_ec2.yml`: the dynamic inventory
-- `ansible.cfg`, `site.yml` and the templates in `templates/`
+- `site.yml` (plays 2 and 3) and `templates/pollie.conf.j2`
 
 **Questions to answer**
 
-1. Paste `terraform output` and `ansible-inventory --graph`. Nobody typed an IP address into the inventory: where does Ansible get its list of servers, and which tags make the groups?
-2. Show the security group rules of the two servers. Why is port 8000 of the app server open to the web server's security group and not to a CIDR? What happens to that rule when the web server is replaced?
-3. Paste the `PLAY RECAP` of your first run and of the second. Why must the second say `changed=0`? Which of your tasks would have broken that?
-4. The Nginx template needs the private IP of the app server. Paste the line and say where that value comes from (Terraform, AWS, Ansible?) and what happens to it when the app server is rebuilt.
-5. Replace the app server (`terraform apply -replace=...`), run the playbook again and `curl` the web server's `/api/status`. Paste both. What did you have to edit by hand? If the answer is "nothing", which two design choices made that true?
-6. Your SSH rule allows one /32. You come back tomorrow from another network. What fails first, Terraform or Ansible, and how do you fix it without opening SSH to the world?
-7. Paste the output of `./verify.sh`. It must end with **ALL CHECKS PASSED**.
-8. **Tear down.** Paste the output of `./verify-teardown.sh`. It must end with **TEARDOWN VERIFIED**.
+1. The Nginx template needs the private IP of the app server. Paste the line and say where that value comes from (Terraform, AWS, Ansible?) and what happens to it when the app server is rebuilt.
+2. Replace the app server (`terraform apply -replace=...`), run the playbook again and `curl` the web server's `/api/status`. Paste both. What did you have to edit by hand? If the answer is "nothing", which two design choices made that true?
+3. Paste the output of `./verify.sh`. It must end with **ALL CHECKS PASSED**.
+4. **Tear down.** Paste the output of `./verify-teardown.sh`. It must end with **TEARDOWN VERIFIED**.
 <!-- submission:end -->

@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 import json, os, re, subprocess, sys, time, urllib.request, urllib.error
+
+# Everything in this lab lives in us-east-1 (terraform/main.tf): look there, whatever the CLI default region is.
+os.environ["AWS_DEFAULT_REGION"] = os.environ["AWS_REGION"] = "us-east-1"
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 os.chdir(ROOT)
 passed = failed = 0

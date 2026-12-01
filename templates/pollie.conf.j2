@@ -1,7 +1,18 @@
-{# TODO: an Nginx server block that
-     - has a comment saying the file is managed by Ansible
-     - listens on port 80 and serves /var/www/pollie
-     - adds the response header  X-Served-By  with this server's inventory name
-     - proxies  /api/  to the app server on port 8000, using the app server's PRIVATE IP taken from the inventory
-       (location /api/ { proxy_pass http://<ip>:8000/; }  so that /api/status reaches /status)
-   The private IP must NOT be written by hand anywhere. #}
+# Managed by Ansible. Do not edit by hand.
+server {
+    listen 80 default_server;
+    server_name {{ inventory_hostname }};
+    root /var/www/pollie;
+    index index.html;
+    add_header X-Served-By {{ inventory_hostname }} always;
+
+    location /api/ {
+        # TODO (Part 4): replace APP_PRIVATE_IP with an expression that reads the PRIVATE IP of the app server
+        # from the inventory. This file is rendered for the WEB server, so you need another host's variables:
+        #   groups['role_app']   is the list of hosts in the group role_app (take the first: [0])
+        #   hostvars[NAME]       gives all the variables of the host NAME
+        #   private_ip_address   is the variable you found with  ansible-inventory --host pollie-app
+        # Never type an IP address here.
+        proxy_pass http://APP_PRIVATE_IP:8000/;
+    }
+}

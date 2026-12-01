@@ -1,6 +1,7 @@
-{# TODO: JSON with these keys:
-     "server":      the inventory name of this host
-     "role":        "app"
-     "private_ip":  this host's private IP address as the dynamic inventory reports it (see: ansible-inventory --host pollie-app)
-     "managed_by":  "ansible"
-   Keep it valid JSON. #}
+{# Example (done): a template. {{ ... }} is replaced by a variable of the host it is rendered for. #}
+{
+  "server": "{{ inventory_hostname }}",
+  "role": "app",
+  "private_ip": "{{ private_ip_address }}",
+  "managed_by": "ansible"
+}
