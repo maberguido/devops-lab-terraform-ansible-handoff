@@ -1,21 +1,16 @@
-# A dynamic inventory: Ansible asks AWS which servers exist, every time it runs. No IP address in this file.
-# Test it:  ansible-inventory --graph    and    ansible-inventory --host pollie-web
-
-# ---------- Done for you ----------
 plugin: amazon.aws.aws_ec2
 regions:
   - us-east-1
 hostnames:
-  - tag:Name                       # hosts are called by their Name tag: pollie-web, pollie-app
+  - tag:Name
 compose:
-  ansible_host: public_ip_address  # Ansible connects to the public IP
+  ansible_host: public_ip_address
 
-# ---------- TODO 1: only YOUR running servers ----------
-# Add a "filters:" section with three entries (AWS filter names, written like  tag:lab: value ):
-#   tag:lab       terraform-ansible-handoff
-#   tag:student   your handle (run .lab/handle.sh to print it)
-#   instance-state-name   running
+filters:
+  tag:lab: terraform-ansible-handoff
+  tag:student: guidomartini
+  instance-state-name: running
 
-# ---------- TODO 2: groups from the Role tag ----------
-# Add a "keyed_groups:" section with one entry:  key: tags.Role  and  prefix: role
-# so that the groups are called role_web and role_app.
+keyed_groups:
+  - key: tags.Role
+    prefix: role

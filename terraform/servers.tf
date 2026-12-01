@@ -62,3 +62,66 @@ resource "aws_vpc_security_group_egress_rule" "web_out" {
 # ---------- TODO 3: the outputs ----------
 #   web_url  = "http://${aws_instance.server["web"].public_ip}"
 #   ssh_hint = a ready ssh command:  ssh -i keys/id_ed25519 -o IdentitiesOnly=yes ubuntu@<that same IP>
+
+
+resource "aws_security_group" "app" {
+  name        = "handoff-app"
+  description = "Pollie app server"
+  vpc_id      = aws_vpc.main.id
+  tags        = { Name = "handoff-app" }
+}
+
+resource "aws_vpc_security_group_ingress_rule" "app_8000" {
+  security_group_id            = aws_security_group.app.id
+  referenced_security_group_id = aws_security_group.web.id
+  ip_protocol                  = "tcp"
+  from_port                    = 8000
+  to_port                      = 8000
+}
+
+resource "aws_vpc_security_group_ingress_rule" "app_ssh" {
+  security_group_id = aws_security_group.app.id
+  cidr_ipv4         = var.my_ip_cidr
+  ip_protocol       = "tcp"
+  from_port         = 22
+  to_port           = 22
+}
+
+resource "aws_vpc_security_group_egress_rule" "app_out" {
+  security_group_id = aws_security_group.app.id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}
+
+locals {
+  servers = {
+    web = aws_security_group.web.id
+    app = aws_security_group.app.id
+  }
+}
+
+resource "aws_instance" "server" {
+  for_each               = local.servers
+  ami                    = data.aws_ssm_parameter.ubuntu.value
+  instance_type          = "t3.micro"
+  subnet_id              = aws_subnet.public.id
+  key_name               = aws_key_pair.lab.key_name
+  vpc_security_group_ids = [each.value]
+
+  metadata_options {
+    http_tokens = "required"
+  }
+
+  tags = {
+    Name = "pollie-${each.key}"
+    Role = each.key
+  }
+}
+
+output "web_url" {
+  value = "http://${aws_instance.server["web"].public_ip}"
+}
+
+output "ssh_hint" {
+  value = "ssh -i keys/id_ed25519 -o IdentitiesOnly=yes ubuntu@${aws_instance.server["web"].public_ip}"
+}

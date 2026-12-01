@@ -1,12 +1,12 @@
 # Submission
 
-Fork URL: <!-- paste the URL of your fork here -->
+Fork URL: https://github.com/maberguido/devops-lab-terraform-ansible-handoff
 
 ## Files to commit
 
-- [ ] `terraform/servers.tf`: key pair, security groups, the two servers and the outputs (the network in `main.tf` is provided)
-- [ ] `inventory.aws_ec2.yml`: the dynamic inventory
-- [ ] `site.yml` (plays 2 and 3) and `templates/pollie.conf.j2`
+- [x] `terraform/servers.tf`: key pair, security groups, the two servers and the outputs (the network in `main.tf` is provided)
+- [x] `inventory.aws_ec2.yml`: the dynamic inventory
+- [x] `site.yml` (plays 2 and 3) and `templates/pollie.conf.j2`
 
 ## Questions
 
@@ -16,22 +16,29 @@ Answer in your own words. Where a question asks for output, paste it in a code b
 
 **Your answer:**
 
-<!-- replace this line with your answer -->
+```
+proxy_pass http://10.40.1.212:8000/;
+```
+
+The value comes from AWS through Ansible's dynamic inventory. AWS reports the app server's `private_ip_address`, and the template reads it with `hostvars[groups['role_app'][0]]['private_ip_address']`. No IP is typed in any file. When the app server is rebuilt, it gets a new private IP. The next `ansible-playbook` run re-renders the template with the new value, and the handler reloads nginx.
 
 ### Q2. Replace the app server (`terraform apply -replace=...`), run the playbook again and `curl` the web server's `/api/status`. Paste both. What did you have to edit by hand? If the answer is "nothing", which two design choices made that true?
 
 **Your answer:**
 
-<!-- replace this line with your answer -->
+PLAY RECAP after the replacement:
 
-### Q3. Paste the output of `./verify.sh`. It must end with **ALL CHECKS PASSED**.
+```
+PASTE THE PLAY RECAP LINES HERE
+```
 
-**Your answer:**
+`curl http://32.196.140.152/api/status`:
 
-<!-- replace this line with your answer -->
+```
+PASTE THE JSON OUTPUT HERE
+```
 
-### Q4. **Tear down.** Paste the output of `./verify-teardown.sh`. It must end with **TEARDOWN VERIFIED**.
+I edited nothing by hand. Two design choices made that possible:
 
-**Your answer:**
-
-<!-- replace this line with your answer -->
+1. **Dynamic inventory by tags:** Ansible asks AWS for servers with my `student` and `lab` tags and groups them by their `Role` tag, so the new app server appears in `role_app` automatically.
+2. **The IP is

@@ -13,6 +13,6 @@ server {
         #   hostvars[NAME]       gives all the variables of the host NAME
         #   private_ip_address   is the variable you found with  ansible-inventory --host pollie-app
         # Never type an IP address here.
-        proxy_pass http://APP_PRIVATE_IP:8000/;
+        proxy_pass http://{{ hostvars[groups['role_app'][0]]['private_ip_address'] }}:8000/;
     }
 }
